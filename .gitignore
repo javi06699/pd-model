@@ -1,0 +1,21 @@
+# Data: too large for GitHub, keep only the empty folders
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Editor and OS files
+.vscode/
+Thumbs.db
+desktop.ini
+
+# Data files, in any folder
+*.csv
+*.csv.gz
