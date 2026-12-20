@@ -88,3 +88,6 @@ NUMERICAL_VARS = [
     "total_il_high_credit_limit",
     "total_rev_hi_lim",
 ]
+
+
+FINAL_VARS=["recent_acc_ratio", "dti", "fico_mean", "inq_last_6mths", "loan_to_income", "purpose", "home_ownership", "term", "bc_util"]

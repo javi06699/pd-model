@@ -20,5 +20,19 @@ def forward_selection(X, y, candidates, min_gain=0.005):
     remaining = list(candidates)
     current_gini = 0.0
     steps = []
+    while remaining:
+        ginis={}
+        for candidate in remaining:
+            ginis[candidate]=model_gini(X, y, selected + [candidate])
 
-    return 
+        best_var = max(ginis, key=ginis.get)
+        best_gini = ginis[best_var]
+
+        gain=best_gini- current_gini
+        if gain < min_gain:
+            break
+        selected.append(best_var)
+        remaining.remove(best_var)
+        current_gini=best_gini
+        steps.append({"step": len(selected), "variable": best_var, "gini": best_gini, "gain": gain})
+    return selected, pd.DataFrame(steps)
