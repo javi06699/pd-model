@@ -32,3 +32,24 @@ def bin_stability_table(variable, samples):
         rates[sample_name] = y.groupby(bins_df[variable].to_numpy()).mean()
 
     return pd.concat(rates, axis=1)
+
+
+
+def apply_binning(binning_process, X, metric="woe"):
+    """Apply a fitted binning to X.
+
+    Missing and special values receive the value learned for their own group
+    (e.g. the WoE of the Missing bin), instead of optbinning's default of 0.
+
+    Parameters
+    ----------
+    binning_process : fitted optbinning.BinningProcess
+    X : pd.DataFrame with the same variables used to fit the binning
+    metric : "woe", "indices", "bins" or "event_rate"
+    """
+    return binning_process.transform(
+        X,
+        metric=metric,
+        metric_missing="empirical",
+        metric_special="empirical",
+    )
