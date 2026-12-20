@@ -1,4 +1,6 @@
 from optbinning import BinningProcess
+import pandas as pd
+
 
 
 def fit_binning_process(X, y, numerical_vars, categorical_vars,
@@ -15,3 +17,18 @@ def fit_binning_process(X, y, numerical_vars, categorical_vars,
     )
     binning_process.fit(X, y)
     return binning_process
+
+
+
+
+def bin_stability_table(variable, samples):
+    """Default rate per bin of `variable` in each sample.
+
+    samples: dict like {"train": (bins_df, y), "test": (bins_df, y), "oot": (bins_df, y)},
+    where bins_df comes from binning_process.transform(..., metric="indices").
+    """
+    rates = {}
+    for sample_name, (bins_df, y) in samples.items():
+        rates[sample_name] = y.groupby(bins_df[variable].to_numpy()).mean()
+
+    return pd.concat(rates, axis=1)
