@@ -13,7 +13,10 @@ Reference: Siddiqi, *Intelligent Credit Scoring* (2nd ed.); EBA GL/2017/16; ECB 
 | 0.1 | Dataset: Lending Club accepted loans 2007–2018Q4 (Kaggle `wordsforthewise/lending-club`), ~2.26M loans, 151 columns | Large, public, retail unsecured lending with application data and payment outcomes. Freddie Mac kept as a possible future extension (mortgages). |
 | 0.2 | Model type: application scorecard with logistic regression on WoE variables | Industry standard for regulatory retail PD (Siddiqi). Interpretable, monotonic and easy to validate. |
 | 0.3 | Environment: conda env `pd-model` (Python 3.11), VS Code + Jupyter, Git/GitHub. Data files excluded from git via `.gitignore`. | Reproducibility; raw data is too large and not ours to redistribute. |
-| 0.4 | Variable dictionary classified in `reports/LCDataDictionary_classified.xlsx` (group, known at application, model use) | Clear, documented reason to keep or exclude each of the 151 columns. |
+| 0.4 | **Rejected applications file not used** (2026-12-18) | Rejected applicants have no repayment outcome (no target) and only 9 variables. Known limitation: selection bias, no reject inference (Siddiqi, ch. 10, "Reject Inference", pp. 215–236). |
+| 0.5 | **Summary/footer rows removed**: rows with missing `loan_amnt` (2026-12-18) | They are summary rows in the file, not loans. Rows removed: [number — fill in from notebook 01]. |
+| 0.6 | **Variable classification** in `reports/LCDataDictionary_classified.xlsx` (group, known at application, model use) (2026-12-18) | Identify leakage and columns with no risk information before modelling. 111 known at application, 40 not known (leakage). Model use: 77 candidate, 19 review, 4 benchmark, 2 sampling, 2 target, 47 excluded (Siddiqi, ch. 6, data availability and quality review). |
+| 0.7 | **The 47 columns marked as excluded dropped** (2026-12-18) | Leakage (payment, hardship and settlement information recorded after origination) or no risk information (IDs, free text, URLs). |
 
 ## Phase 1 — Population
 
@@ -39,7 +42,9 @@ Resulting population: 2,097,423 loans × 73 columns before the target definition
 
 **Results:** 58,511 defaults out of 1,671,166 loans (**3.5%** bad rate). All 58,511 come from `Charged Off`; current `Late`/`Default` loans fell outside the 12-month window.
 
-Bad rate by issue year: 2012 3.16%, 2013 2.65%, 2014 2.88%, 2015 3.39%, 2016 4.01%, 2017 3.77%. Long-run average ≈ **3.3%** (reference for regulatory calibration).
+Bad rate by issue year: 2012 3.16%, 2013 2.65%, 2014 2.88%, 2015 3.39%, 2016 4.01%, 2017 3.77%. Long-run average ≈ **3.3%** (reference for regulatory calibration). The bad rate rises from 2015 onwards.
+
+**Limitations:** the default date is approximated (`last_pymnt_d` + 4 months), and cures within the window are not observable.
 
 ## Phase 2b — Sample split
 
@@ -116,11 +121,40 @@ Outputs: `reports/iv_summary.csv`, `reports/trend_table.csv`, `reports/stability
 
 Saved: `models/pd_logit.pkl`, `models/final_vars.json`.
 
+### Calibration check by PD decile (2026-12-21)
+
+Predicted PD vs observed default rate, by decile of predicted PD (`src/evaluation.py`, `calibration_table`). Ratio = observed / predicted (> 1 means the model underestimates).
+
+**Overall** (`reports/calibration_overall.csv`):
+
+| Sample | Observed default rate | Mean predicted PD | Ratio |
+|---|---|---|---|
+| Train | 3.14% | 3.14% | 1.000 |
+| Test | 3.14% | 3.13% | 1.002 |
+| OOT | 3.90% | 3.00% | **1.299** |
+
+**Ratio by decile** (`reports/calibration_train.csv`, `_test.csv`, `_oot.csv`):
+
+| Decile | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Train | 0.78 | 0.90 | 0.96 | 0.98 | 1.04 | 1.09 | 1.02 | 1.05 | 1.03 | 0.95 |
+| Test | 0.94 | 1.02 | 0.97 | 1.04 | 1.05 | 1.04 | 1.05 | 1.03 | 1.04 | 0.92 |
+| OOT | 1.20 | 1.32 | 1.33 | 1.33 | 1.38 | 1.39 | 1.32 | 1.31 | 1.30 | 1.22 |
+
+| # | Finding / decision | Rationale |
+|---|---|---|
+| 5.9 | **Train and test well calibrated.** Train ratio is exactly 1 overall by construction (maximum likelihood with a constant forces mean predicted PD = observed rate on the fitting sample), so test and OOT are the real evidence. Test: ratio 1.00 overall, 0.92–1.05 by decile. | Deviations are small and show no systematic slope. Both extremes (deciles 0 and 9) are slightly conservative (overestimated), which is the safe side for capital. |
+| 5.10 | **OOT underestimated by ~30%** (observed 3.90% vs predicted 3.00%), with a roughly **constant ratio of 1.20–1.39 across all deciles**. Observed default rates still rise monotonically from 0.97% (decile 0) to 9.10% (decile 9). | This is a **level shift**, not a ranking problem: the 2016–2017 population was riskier than 2012–2015, and the application variables do not capture that change in the environment. The ranking is intact (OOT Gini 0.343). |
+| 5.11 | **No change to the model.** The level is handled in the regulatory calibration phase: calibration to the long-run average default rate (~3.3%), plus an explicit margin of conservatism (MoC). | Regulation (CRR art. 179, EBA GL/2017/16) asks for an unbiased best estimate plus explicit, documented conservatism, not a model biased by design. Even after calibration to the LRA, a TTC PD is expected to underestimate high-default years such as 2016–2017; this is an argument for the MoC. |
+| 5.12 | A confusion matrix is not used for calibration or validation. | Calibration is assessed on probabilities by group (deciles now; binomial/Jeffreys tests by rating grade in the validation phase). |
+
+Chart: `reports/calibration_by_decile.png`.
+
 ---
 
 ## Open items / next steps
 
-- [ ] Calibration check by decile (predicted vs observed PD on train, test and OOT). Expected: OOT underestimated by a level shift.
+- [x] Calibration check by decile (done 2026-12-21: train/test ≈ 1, OOT ratio 1.30, level shift).
 - [ ] (Optional) Test/OOT Gini of the 19-variable model, to quantify the parsimony trade-off out of sample.
 - [ ] Scorecard points scaling (e.g. 600 points = 50:1 odds, PDO = 20).
 - [ ] Regulatory calibration: long-run average (~3.3%), master scale / rating grades, MoC, PD floor.
